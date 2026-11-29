@@ -1,0 +1,326 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="theme-color" content="#101827">
+<title>Badagorada Village Life</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;overflow:hidden;background:#101827;color:white;font-family:Arial}
+#game{position:fixed;inset:0}
+.panel{background:#101827d9;border:1px solid #ffffff25;border-radius:14px;padding:11px;backdrop-filter:blur(10px)}
+#hud{position:fixed;top:12px;left:12px;right:12px;display:flex;justify-content:space-between;gap:8px;pointer-events:none}
+#name{font-size:13px;font-weight:bold}
+#mission{font-size:11px;color:#ffe3a1;margin-top:5px;max-width:220px}
+#info{text-align:right;font-size:12px}
+#controls{position:fixed;bottom:18px;left:15px;right:15px;display:flex;justify-content:space-between;align-items:flex-end;pointer-events:none}
+#joy{width:120px;height:120px;border:2px solid #ffffff66;border-radius:50%;background:#ffffff15;position:relative;pointer-events:auto;touch-action:none}
+#stick{width:48px;height:48px;border-radius:50%;background:#ffffffcc;position:absolute;left:34px;top:34px;pointer-events:none}
+#buttons{display:flex;flex-direction:column;gap:8px;align-items:flex-end;pointer-events:auto}
+button{padding:12px 15px;border:1px solid #ffffff35;border-radius:12px;background:#172a42e8;color:white;font-weight:bold;font-size:12px;touch-action:manipulation}
+#missionBtn{background:#a66b20}
+#nightBtn{background:#344d6d}
+#hint{position:fixed;bottom:150px;left:50%;transform:translateX(-50%);background:#101827cc;padding:9px 12px;border-radius:10px;font-size:11px;white-space:nowrap}
+</style>
+</head>
+<body>
+<div id="game"></div>
+<div id="hud">
+ <div class="panel">
+  <div id="name">🌿 BADAGORADA VILLAGE</div>
+  <div id="mission">Mission: Reach the golden checkpoint</div>
+ </div>
+ <div class="panel" id="info">
+  <div id="mode">WALK</div>
+  <div id="points">Explorer points: 0</div>
+ </div>
+</div>
+<div id="hint">Move with joystick • Follow the golden marker</div>
+<div id="controls">
+ <div id="joy"><div id="stick"></div></div>
+ <div id="buttons">
+  <button id="missionBtn">🎯 START MISSION</button>
+  <button id="nightBtn">🌙 CHANGE TIME</button>
+  <button id="rideBtn">🏍️ RIDE / EXIT</button>
+ </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+(()=>{
+"use strict";
+const $=id=>document.getElementById(id);
+if(!window.THREE){$("game").innerHTML="Three.js failed to load. Check internet and refresh.";return;}
+
+const scene=new THREE.Scene();
+scene.background=new THREE.Color(0x91c9e7);
+scene.fog=new THREE.Fog(0x91c9e7,90,230);
+
+const camera=new THREE.PerspectiveCamera(65,innerWidth/innerHeight,.1,400);
+const renderer=new THREE.WebGLRenderer({antialias:true});
+renderer.setSize(innerWidth,innerHeight);
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+renderer.shadowMap.enabled=true;
+$("game").appendChild(renderer.domElement);
+
+const hemi=new THREE.HemisphereLight(0xeaf6ff,0x52603a,1.5);
+scene.add(hemi);
+const sun=new THREE.DirectionalLight(0xffefc9,2);
+sun.position.set(-40,70,30);
+sun.castShadow=true;
+scene.add(sun);
+
+const material=c=>new THREE.MeshStandardMaterial({color:c,roughness:.9});
+const grass=material(0x688c4b),roadMat=material(0x555b60);
+const wall=material(0xd9bd98),roof=material(0x9b5137);
+const treeMat=material(0x3c7839),wood=material(0x68462e);
+const white=material(0xf2e6ce),dark=material(0x20272c);
+const obstacles=[];
+
+function box(parent,w,h,d,m,x,y,z){
+ const o=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),m);
+ o.position.set(x,y,z);o.castShadow=true;o.receiveShadow=true;
+ parent.add(o);return o;
+}
+function road(x,z,w,d){
+ const o=box(scene,w,.08,d,roadMat,x,0,z);o.receiveShadow=true;
+}
+const ground=new THREE.Mesh(new THREE.PlaneGeometry(300,300),grass);
+ground.rotation.x=-Math.PI/2;ground.position.y=-.1;ground.receiveShadow=true;scene.add(ground);
+
+road(0,0,16,220);road(0,0,220,14);
+road(-50,30,100,8);road(50,-30,100,8);
+
+for(let z=-100;z<110;z+=14)box(scene,.2,.02,5,white,0,.06,z);
+for(let x=-100;x<110;x+=14)box(scene,5,.02,.2,white,x,.06,0);
+
+function house(x,z,rot=0){
+ const g=new THREE.Group();g.position.set(x,0,z);g.rotation.y=rot;
+ box(g,7,4,6,wall,0,2,0);
+ const r=new THREE.Mesh(new THREE.ConeGeometry(5.7,2.5,4),roof);
+ r.position.y=5.2;r.rotation.y=Math.PI/4;r.castShadow=true;g.add(r);
+ box(g,1.2,2.2,.15,wood,0,1.1,3.05);
+ box(g,1,1,.15,dark,-2,2.3,3.05);
+ box(g,1,1,.15,dark,2,2.3,3.05);
+ scene.add(g);obstacles.push({x,z,r:4.8});
+}
+for(let z=-90;z<=90;z+=24){house(-22,z);house(22,z+8,Math.PI);}
+for(let x=-90;x<=90;x+=25){if(Math.abs(x)>25){house(x,-22);house(x,22,Math.PI);}}
+
+function tree(x,z){
+ const g=new THREE.Group();g.position.set(x,0,z);
+ const trunk=new THREE.Mesh(new THREE.CylinderGeometry(.35,.5,3,8),wood);
+ trunk.position.y=1.5;g.add(trunk);
+ const leaves=new THREE.Mesh(new THREE.SphereGeometry(2.5,10,8),treeMat);
+ leaves.position.y=4;leaves.castShadow=true;g.add(leaves);
+ scene.add(g);obstacles.push({x,z,r:2.3});
+}
+for(let i=0;i<45;i++){
+ const x=(Math.random()-.5)*190,z=(Math.random()-.5)*190;
+ if(Math.abs(x)>15&&Math.abs(z)>15)tree(x,z);
+}
+
+/* Temple landmark */
+const temple=new THREE.Group();temple.position.set(0,0,-90);
+box(temple,16,1,14,white,0,.5,0);
+box(temple,12,6,10,wall,0,4,0);
+const spire=new THREE.Mesh(new THREE.ConeGeometry(4.5,10,8),roof);
+spire.position.y=12;temple.add(spire);scene.add(temple);
+obstacles.push({x:0,z:-90,r:11});
+
+/* Player */
+const player=new THREE.Group();
+box(player,1,1.5,.6,material(0x2678b8),0,1.6,0);
+const head=new THREE.Mesh(new THREE.SphereGeometry(.4,12,10),material(0xb77b55));
+head.position.y=2.65;player.add(head);
+scene.add(player);player.position.set(0,0,12);
+
+/* Motorcycle */
+const bike=new THREE.Group();bike.position.set(4,0,12);scene.add(bike);
+const black=material(0x171b20),red=material(0xd52e37),metal=material(0x9ba8b0);
+function wheel(z){
+ const w=new THREE.Mesh(new THREE.TorusGeometry(.65,.15,10,20),black);
+ w.position.set(0,.7,z);w.rotation.y=Math.PI/2;bike.add(w);
+}
+wheel(-1.2);wheel(1.2);
+box(bike,.35,.3,2.2,metal,0,1.1,0);
+box(bike,.8,.6,1,red,0,1.5,0);
+box(bike,.8,.2,.7,black,0,1.9,-.2);
+box(bike,1,.12,.12,black,0,2,1);
+box(bike,.15,1,.15,metal,0,1.3,1);
+
+/* Simple villagers */
+const villagers=[];
+for(let i=0;i<8;i++){
+ const v=new THREE.Group();
+ box(v,.65,1.2,.45,material([0xe0a33b,0x4b91b5,0x8e6bb5,0x4b9b70][i%4]),0,1,0);
+ const h=new THREE.Mesh(new THREE.SphereGeometry(.28,10,8),head.material);
+ h.position.y=1.85;v.add(h);
+ v.position.set(-45+i*12,0,Math.random()*60-30);
+ scene.add(v);villagers.push({obj:v,phase:Math.random()*6});
+}
+
+/* Mission checkpoints */
+const checkpoints=[
+ {x:0,z:0,label:"Village Main Road"},
+ {x:55,z:-30,label:"Village Crossing"},
+ {x:0,z:-90,label:"Temple Landmark"},
+ {x:-55,z:30,label:"Village Street"}
+];
+let mission=false,checkpoint=0,score=0;
+const marker=new THREE.Group();
+const ring=new THREE.Mesh(new THREE.TorusGeometry(3,.22,8,24),material(0xffc744));
+ring.rotation.x=Math.PI/2;marker.add(ring);
+const beam=new THREE.Mesh(new THREE.CylinderGeometry(.08,.08,5,8),material(0xffd45b));
+beam.position.y=2.5;marker.add(beam);scene.add(marker);
+
+function setCheckpoint(){
+ const c=checkpoints[checkpoint];
+ marker.position.set(c.x,0,c.z);
+ $("mission").textContent="Mission: "+c.label;
+}
+$("missionBtn").onclick=()=>{
+ mission=!mission;checkpoint=0;
+ $("missionBtn").textContent=mission?"❌ CANCEL MISSION":"🎯 START MISSION";
+ marker.visible=mission;
+ if(mission)setCheckpoint();
+ else $("mission").textContent="Mission: Reach the golden checkpoint";
+};
+
+let night=false;
+$("nightBtn").onclick=()=>{
+ night=!night;
+ if(night){
+  scene.background.set(0x08152c);scene.fog.color.set(0x08152c);
+  hemi.intensity=.35;sun.intensity=.25;
+  $("nightBtn").textContent="☀️ DAY TIME";
+ }else{
+  scene.background.set(0x91c9e7);scene.fog.color.set(0x91c9e7);
+  hemi.intensity=1.5;sun.intensity=2;
+  $("nightBtn").textContent="🌙 CHANGE TIME";
+ }
+};
+
+let riding=false,speed=0,yaw=0,joyX=0,joyY=0,braking=false;
+const stick=$("stick"),joy=$("joy");
+let pointer=null;
+function stickMove(e){
+ const r=joy.getBoundingClientRect(),cx=r.left+r.width/2,cy=r.top+r.height/2;
+ let dx=e.clientX-cx,dy=e.clientY-cy,lim=r.width*.34,len=Math.hypot(dx,dy);
+ if(len>lim){dx=dx/len*lim;dy=dy/len*lim;}
+ joyX=dx/lim;joyY=dy/lim;stick.style.transform=`translate(${dx}px,${dy}px)`;
+}
+function resetStick(){pointer=null;joyX=joyY=0;stick.style.transform="translate(0,0)";}
+joy.onpointerdown=e=>{pointer=e.pointerId;joy.setPointerCapture(pointer);stickMove(e);};
+joy.onpointermove=e=>{if(pointer===e.pointerId)stickMove(e);};
+joy.onpointerup=resetStick;joy.onpointercancel=resetStick;
+
+function blocked(x,z,r){
+ if(Math.abs(x)>110||Math.abs(z)>110)return true;
+ return obstacles.some(o=>(x-o.x)**2+(z-o.z)**2<(r+o.r)**2);
+}
+$("rideBtn").onclick=()=>{
+ if(!riding&&player.position.distanceTo(bike.position)<8){
+  riding=true;player.visible=false;$("mode").textContent="BIKE";
+  $("hint").textContent="Joystick up = accelerate • Tap RIDE / EXIT to get off";
+ }else if(riding){
+  riding=false;player.visible=true;player.position.copy(bike.position);
+  player.position.x+=2.5;speed=0;$("mode").textContent="WALK";
+ }else $("hint").textContent="Walk closer to the motorcycle first";
+};
+$("rideBtn").addEventListener("pointerdown",()=>braking=false);
+
+let lookId=null,lastX=0,lastY=0;
+renderer.domElement.onpointerdown=e=>{
+ lookId=e.pointerId;lastX=e.clientX;lastY=e.clientY;
+ renderer.domElement.setPointerCapture(lookId);
+};
+renderer.domElement.onpointermove=e=>{
+ if(lookId!==e.pointerId)return;
+ yaw-=(e.clientX-lastX)*.005;
+ lastX=e.clientX;lastY=e.clientY;
+};
+renderer.domElement.onpointerup=()=>lookId=null;
+renderer.domElement.onpointercancel=()=>lookId=null;
+
+let brakeTimer=null;
+$("rideBtn").addEventListener("contextmenu",e=>e.preventDefault());
+$("nightBtn").addEventListener("pointerdown",()=>{});
+$("missionBtn").addEventListener("pointerdown",()=>{});
+const clock=new THREE.Clock();
+const camPos=new THREE.Vector3(),target=new THREE.Vector3();
+
+function animate(){
+ requestAnimationFrame(animate);
+ const dt=Math.min(clock.getDelta(),.04);
+ const obj=riding?bike:player;
+ const forwardInput=-joyY;
+
+ if(riding){
+  if(forwardInput>.05)speed+=forwardInput*16*dt;
+  else if(forwardInput<-.05)speed-=Math.abs(forwardInput)*10*dt;
+  else speed*=Math.pow(.985,dt*60);
+  speed=THREE.MathUtils.clamp(speed,-3,28);
+  yaw-=joyX*(.8+Math.abs(speed)/20)*dt*Math.sign(speed||1);
+  const nx=bike.position.x+Math.sin(yaw)*speed*dt;
+  const nz=bike.position.z+Math.cos(yaw)*speed*dt;
+  if(!blocked(nx,nz,1.5)){bike.position.x=nx;bike.position.z=nz;}
+  else speed*=.4;
+  bike.rotation.y=yaw;
+ }else{
+  const f=new THREE.Vector3(Math.sin(yaw),0,Math.cos(yaw));
+  const s=new THREE.Vector3(Math.cos(yaw),0,-Math.sin(yaw));
+  const move=f.multiplyScalar(forwardInput).add(s.multiplyScalar(joyX));
+  if(move.lengthSq()>.01){
+   move.normalize();
+   const nx=player.position.x+move.x*7*dt,nz=player.position.z+move.z*7*dt;
+   if(!blocked(nx,player.position.z,1))player.position.x=nx;
+   if(!blocked(player.position.x,nz,1))player.position.z=nz;
+   yaw=Math.atan2(move.x,move.z);player.rotation.y=yaw;
+  }
+ }
+
+ /* Villagers walk gently along their own paths */
+ villagers.forEach(v=>{
+  v.phase+=dt;
+  v.obj.position.x+=Math.sin(v.phase)*.35*dt;
+  v.obj.position.z+=Math.cos(v.phase)*.25*dt;
+ });
+
+ /* Mission progress */
+ if(mission){
+  marker.rotation.y+=dt;
+  if(obj.position.distanceTo(marker.position)<5){
+   score+=100;checkpoint++;
+   $("points").textContent="Explorer points: "+score;
+   if(checkpoint>=checkpoints.length){
+    mission=false;marker.visible=false;
+    $("mission").textContent="Mission complete! +400 points";
+    $("missionBtn").textContent="🎯 START MISSION";
+   }else setCheckpoint();
+  }
+ }
+
+ /* Follow camera */
+ const back=new THREE.Vector3(-Math.sin(yaw),0,-Math.cos(yaw));
+ camPos.copy(obj.position).addScaledVector(back,riding?9:7);
+ camPos.y+=riding?4:3.5;
+ camera.position.lerp(camPos,1-Math.exp(-4*dt));
+ target.copy(obj.position);target.y+=1.5;
+ camera.lookAt(target);
+
+ $("info").innerHTML=(riding?Math.round(Math.abs(speed)*3.6)+" KM/H":"ON FOOT")+"<br>"+$("points").textContent;
+ renderer.render(scene,camera);
+}
+animate();
+
+addEventListener("resize",()=>{
+ camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();
+ renderer.setSize(innerWidth,innerHeight);
+});
+})();
+</script>
+</body>
+</html>
